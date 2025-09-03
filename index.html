@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plataforma de Firma Digital</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const API_BASE_URL = 'http://localhost:8000';
+
+        // --- Componentes de UI (formularios, etc.) ---
+        function CreateUserForm({ onUserCreated }) { /* ... (código sin cambios del paso anterior) ... */
+            const [email, setEmail] = useState('');
+            const [name, setName] = useState('');
+            const [error, setError] = useState(null);
+            const [success, setSuccess] = useState(null);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError(null);
+                setSuccess(null);
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/users/`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, name })
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.detail || 'Error al crear el usuario.');
+                    }
+
+                    const newUser = await response.json();
+                    setSuccess(`Usuario "${newUser.name}" creado exitosamente!`);
+                    setEmail('');
+                    setName('');
+                    onUserCreated(newUser);
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-lg shadow-md p-6 mb-8">
+                    <h2 className="text-xl font-semibold mb-4">Paso 1: Crear Usuario</h2>
+                    <form onSubmit={handleSubmit}>
+                        <div className="mb-4">
+                            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">Nombre</label>
+                            <input type="text" id="name" value={name} onChange={e => setName(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required />
+                        </div>
+                        <div className="mb-4">
+                            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                            <input type="email" id="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required />
+                        </div>
+                        <button type="submit" className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Crear Usuario</button>
+                    </form>
+                    {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
+                    {success && <p className="text-green-500 text-sm mt-2">{success}</p>}
+                </div>
+            );
+        }
+        function UploadDocumentForm({ users, onDocumentUploaded }) { /* ... (código sin cambios del paso anterior) ... */
+            const [selectedUserId, setSelectedUserId] = useState('');
+            const [selectedFile, setSelectedFile] = useState(null);
+            const [error, setError] = useState(null);
+            const [success, setSuccess] = useState(null);
+            const fileInputRef = useRef(null);
+
+            useEffect(() => {
+                if (users.length > 0 && !selectedUserId) {
+                    setSelectedUserId(users[0].id);
+                }
+            }, [users]);
+
+            const handleFileChange = (e) => {
+                setSelectedFile(e.target.files[0]);
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!selectedUserId || !selectedFile) {
+                    setError('Por favor, selecciona un usuario y un archivo.');
+                    return;
+                }
+                setError(null);
+                setSuccess(null);
+
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/users/${selectedUserId}/documents/`, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.detail || 'Error al subir el documento.');
+                    }
+
+                    const newDocument = await response.json();
+                    setSuccess(`Documento "${newDocument.original_filename}" subido!`);
+                    setSelectedFile(null);
+                    fileInputRef.current.value = "";
+                    onDocumentUploaded(newDocument);
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-lg shadow-md p-6">
+                    <h2 className="text-xl font-semibold mb-4">Paso 2: Subir Documento</h2>
+                    {users.length === 0 ? (
+                        <p className="text-gray-500">Crea un usuario primero para poder subir un documento.</p>
+                    ) : (
+                        <form onSubmit={handleSubmit}>
+                            <div className="mb-4">
+                                <label htmlFor="user" className="block text-sm font-medium text-gray-700 mb-1">Asignar a Usuario</label>
+                                <select id="user" value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                                    {users.map(user => (
+                                        <option key={user.id} value={user.id}>{user.name} ({user.email})</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="mb-4">
+                                <label htmlFor="file" className="block text-sm font-medium text-gray-700 mb-1">Archivo a firmar</label>
+                                <input type="file" id="file" onChange={handleFileChange} ref={fileInputRef} className="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" required />
+                            </div>
+                            <button type="submit" className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Subir Documento</button>
+                        </form>
+                    )}
+                    {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
+                    {success && <p className="text-green-500 text-sm mt-2">{success}</p>}
+                </div>
+            );
+        }
+
+        // --- Componente Principal ---
+        function App() {
+            const [users, setUsers] = useState([]);
+            const [documents, setDocuments] = useState([]);
+            const [loading, setLoading] = useState(true);
+
+            // Función para obtener TODOS los datos del backend
+            const fetchData = async () => {
+                try {
+                    const [usersResponse, documentsResponse] = await Promise.all([
+                        fetch(`${API_BASE_URL}/users/`),
+                        fetch(`${API_BASE_URL}/documents/`)
+                    ]);
+                    const usersData = await usersResponse.json();
+                    const documentsData = await documentsResponse.json();
+                    setUsers(usersData);
+                    setDocuments(documentsData);
+                } catch (error) {
+                    console.error("Error al obtener datos:", error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // Cargar los datos iniciales
+            useEffect(() => {
+                fetchData();
+            }, []);
+
+            // Función para manejar la firma de un documento
+            const handleSignDocument = async (documentId) => {
+                try {
+                    const response = await fetch(`${API_BASE_URL}/documents/${documentId}/sign`, {
+                        method: 'POST'
+                    });
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.detail || 'Error al firmar el documento.');
+                    }
+                    // Actualizamos el estado del documento en la UI para que se refleje el cambio
+                    setDocuments(currentDocs =>
+                        currentDocs.map(doc =>
+                            doc.id === documentId ? { ...doc, status: 'SIGNED' } : doc
+                        )
+                    );
+                } catch (error) {
+                    console.error("Error al firmar:", error);
+                    alert(`Error al firmar el documento: ${error.message}`);
+                }
+            };
+
+            return (
+                <div className="container mx-auto p-8">
+                    <header className="text-center mb-10">
+                        <h1 className="text-4xl font-bold text-gray-900">Plataforma de Firma Digital</h1>
+                        <p className="text-lg text-gray-600 mt-2">Prototipo Funcional End-to-End</p>
+                    </header>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Columna de Acciones */}
+                        <div>
+                            <CreateUserForm onUserCreated={newUser => setUsers(prev => [...prev, newUser])} />
+                            <UploadDocumentForm users={users} onDocumentUploaded={newDoc => setDocuments(prev => [...prev, newDoc])} />
+                        </div>
+
+                        {/* Columna de Estado del Sistema */}
+                        <div className="bg-white rounded-lg shadow-md p-6">
+                            <h2 className="text-xl font-semibold text-gray-700 mb-4">Estado del Sistema</h2>
+                            {loading ? <p>Cargando...</p> : (
+                                <>
+                                    <h3 className="text-lg font-medium text-gray-800 mb-2 border-b pb-2">Documentos</h3>
+                                    {documents.length === 0 ? <p className="text-sm text-gray-500 py-3">No hay documentos.</p> : (
+                                        <ul className="divide-y divide-gray-200">
+                                            {documents.map(doc => (
+                                                <li key={doc.id} className="py-3 flex justify-between items-center">
+                                                    <div>
+                                                        <p className="font-medium">{doc.original_filename}</p>
+                                                        <span className={`text-xs font-semibold px-2 py-1 rounded-full ${doc.status === 'SIGNED' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                                                            }`}>{doc.status}</span>
+                                                    </div>
+                                                    {doc.status === 'PENDING_SIGNATURE' && (
+                                                        <button onClick={() => handleSignDocument(doc.id)} className="bg-green-500 text-white text-sm py-1 px-3 rounded-md hover:bg-green-600">
+                                                            Paso 3: Firmar
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+
+                                    <h3 className="text-lg font-medium text-gray-800 mt-6 mb-2 border-b pb-2">Usuarios</h3>
+                                    {users.length === 0 ? <p className="text-sm text-gray-500 py-3">No hay usuarios.</p> : (
+                                        <ul className="divide-y divide-gray-200">
+                                            {users.map(user => (
+                                                <li key={user.id} className="py-3">
+                                                    <p className="font-medium">{user.name} <span className="text-gray-500 text-sm">({user.email})</span></p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const container = document.getElementById('root');
+        const root = ReactDOM.createRoot(container);
+        root.render(<App />);
+    </script>
+
+</body>
+
+</html>

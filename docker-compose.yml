@@ -1,0 +1,105 @@
+# Versión del formato de archivo de Docker Compose. '3.8' es una versión moderna y estable.
+version: '3.8'
+
+# Aquí definimos todos los contenedores (servicios) que compondrán nuestra aplicación.
+services:
+
+# 1. El Servicio de Aplicación Principal
+  app-service:
+    build:
+      context: ./app
+    container_name: app-service
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://user:password@postgres:5432/appdb
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - USER_PIN=${SOFTHSM_USER_PIN}
+    # === NUEVA SECCIÓN: AÑADIR VOLUMEN COMPARTIDO ===
+    volumes:
+      - softhsm_data:/var/lib/softhsm/tokens
+    # ===============================================
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      softhsm:
+        condition: service_started
+    networks:
+      - app-network
+
+  # 2. La Base de Datos PostgreSQL
+  postgres:
+    image: postgres:14-alpine # Usa una imagen oficial y ligera de PostgreSQL.
+    container_name: postgres
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=appdb
+    volumes:
+      # 'postgres_data' es un "volumen nombrado". Docker lo gestiona para asegurar que
+      # los datos de la base de datos persistan aunque apaguemos y encendamos los contenedores.
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    ports:
+    - "5432:5432"
+    # --- NUEVA SECCIÓN: HEALTHCHECK ---
+    healthcheck:
+      # El comando 'pg_isready' es una herramienta de Postgres que
+      # devuelve un código de éxito solo si la base de datos está
+      # lista para aceptar conexiones.
+      test: ["CMD-SHELL", "pg_isready -U user -d appdb"]
+      interval: 5s   # Comprueba cada 5 segundos
+      timeout: 5s    # Espera 5 segundos por una respuesta
+      retries: 5     # Inténtalo 5 veces antes de marcarlo como "unhealthy"
+
+  # 3. Almacenamiento de Objetos MinIO (Compatible con S3)
+  minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    container_name: minio
+    # El comando para iniciar el servidor de MinIO y la consola web.
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # El puerto de la API (para que nuestra app se conecte)
+      - "9001:9001" # El puerto de la consola web (para que nosotros la veamos en el navegador)
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      # Un volumen para que los archivos que subamos a MinIO persistan.
+      - minio_data:/data
+    networks:
+      - app-network
+
+  # 4. HSM de Software (SoftHSMv2)
+  # Este servicio también es un marcador de posición por ahora.
+  # Lo construiremos en el siguiente paso.
+  softhsm:
+    build:
+      context: ./softhsm
+    container_name: softhsm
+    environment:
+      - SO_PIN=${SOFTHSM_PIN}
+      - USER_PIN=${SOFTHSM_USER_PIN}
+    # Este es el volumen que ahora estamos compartiendo
+    volumes:
+      - softhsm_data:/var/lib/softhsm/tokens
+    networks:
+      - app-network
+# Aquí se definen formalmente los volúmenes que hemos usado arriba.
+# Esto permite a Docker gestionarlos de forma centralizada.
+volumes:
+  postgres_data:
+  minio_data:
+  softhsm_data:
+
+# Definimos la red que compartirán todos nuestros contenedores.
+# Al estar en la misma red, pueden comunicarse entre sí usando sus nombres de servicio
+# (ej: 'postgres', 'minio') como si fueran nombres de dominio.
+networks:
+  app-network:
+    driver: bridge

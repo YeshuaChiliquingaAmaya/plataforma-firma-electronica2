@@ -1,0 +1,23 @@
+# SDK de AWS, compatible con la API de S3 de MinIO
+boto3
+
+# Librería para validar emails usada por Pydantic
+email-validator
+
+# Framework para la API
+fastapi
+
+# Driver para conectarse a PostgreSQL
+psycopg2-binary
+
+# Librería para procesar datos de formularios (subida de archivos)
+python-multipart
+
+# Librería para interactuar con el estándar PKCS#11 (SoftHSM)
+PyKCS11
+
+# ORM para la base de datos
+SQLAlchemy
+
+# Servidor ASGI para FastAPI
+uvicorn
